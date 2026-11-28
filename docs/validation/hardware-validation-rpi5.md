@@ -115,22 +115,63 @@ availability for one tested reboot cycle.
 Repeated reboot reliability and automatic recovery
 from runtime USB disconnection remain unverified.
 
+
+## Physical USB disconnect/reconnect validation — 2026-11-28
+
+A controlled physical disconnect/reconnect test was performed
+on the FT232R adapter connected to the powered USB hub.
+
+Test sequence:
+
+1. Confirmed FT232R and LCUS-4 availability via /dev/serial/by-id/.
+2. Started Linux kernel monitoring using sudo dmesg -w.
+3. Physically disconnected only the FT232R adapter.
+4. Confirmed USB disconnect detection by the Linux kernel.
+5. Reconnected FT232R to the same USB hub port.
+6. Confirmed USB re-enumeration and serial number A5069RR4.
+7. Verified restoration of the persistent /dev/serial/by-id/ path.
+8. Executed the physical UART TX-RX loopback test.
+
+Observed results:
+
+- USB disconnect detected: PASS
+- USB reconnect detected: PASS
+- FT232R re-enumerated as /dev/ttyUSB1
+- Persistent device path restored: PASS
+- LCUS-4 remained available as /dev/ttyUSB0
+- Physical UART loopback: 1 passed in 0.04 seconds
+
+Kernel warning observed during reconnect:
+
+    ftdi_sio ttyUSB1: Unable to read latency timer: -32
+
+The warning did not prevent the subsequent UART loopback test
+from passing. Its cause has not been investigated.
+
+Validation scope:
+
+- Physical USB disconnect/reconnect: verified
+- Linux device rediscovery: verified
+- UART communication after reconnect: verified
+- Automatic application-level reconnection: not verified
+- Recovery of an already-open serial connection: not verified
+- Repeated disconnect/reconnect reliability: not verified
+
+
 ## Software regression
 
 ```bash
 python -m pytest -q
 ```
 
-Observed result:
+Latest verified GitHub Actions results for commit `dabbc90`:
 
-- 199 passed
-- 6 deselected
-- Duration: 0.40 seconds
+- pytest: 201 passed, 6 deselected
+- mypy: Success, no issues found in 29 source files
 
-GitHub Actions also passed for commit `1975a46`:
+The 6 physical HIL tests are excluded from software CI.
+Physical hardware validation is performed separately on Raspberry Pi 5.
 
-- pytest: 199 passed, 6 deselected
-- mypy: no issues found in 29 source files
 
 ## Validation limitations
 
