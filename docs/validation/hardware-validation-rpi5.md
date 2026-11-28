@@ -27,7 +27,7 @@
 | Same-adapter recovery | PASS | Explicit close/open and successful loopback |
 | Post-reboot USB discovery | PASS | Both by-id device paths available after reboot |
 | Post-reboot hardware regression | PASS | 6 passed, 199 deselected |
-| Software regression | PASS | 199 passed, 6 deselected |
+| Software regression | PASS | Latest local: 201 passed, 7 deselected |
 
 ## Hardware regression
 
@@ -154,8 +154,56 @@ Validation scope:
 - Linux device rediscovery: verified
 - UART communication after reconnect: verified
 - Automatic application-level reconnection: not verified
-- Recovery of an already-open serial connection: not verified
+- Recovery of an already-open serial connection: verified separately
+  via explicit close/open in the runtime USB recovery test
 - Repeated disconnect/reconnect reliability: not verified
+
+
+## Runtime USB disconnect/recovery validation — 2026-11-28
+
+Test file:
+
+`tests/hardware/test_serial_runtime_disconnect.py`
+
+A controlled physical USB disconnect/reconnect test was
+performed while RealSerialAdapter held an open UART connection.
+
+Test environment:
+
+- Host: Raspberry Pi 5
+- UART: FT232R, serial number A5069RR4
+- Connection: powered USB hub
+- UART configuration: 115200 baud, 1.0-second timeout
+- TX-RX loopback jumper installed
+
+Test sequence:
+
+1. Open FT232R using RealSerialAdapter.
+2. Verify initial UART loopback.
+3. Physically disconnect FT232R while the port remains open.
+4. Attempt UART write and verify an exception is raised.
+5. Reconnect FT232R to the USB hub.
+6. Explicitly call adapter.close() and adapter.open().
+7. Verify UART loopback using the same adapter instance.
+
+Observed results:
+
+- Initial UART loopback: PASS
+- Runtime USB disconnect detection: PASS
+- Manual recovery using close/open: PASS
+- UART loopback after recovery: PASS
+- pytest: 1 passed in 96.04 seconds
+
+The test duration includes manual operator interaction.
+
+Validation limitations:
+
+- The test accepts SerialException or OSError.
+- The exact exception type was not recorded.
+- Recovery requires explicit close/open.
+- Automatic reconnection is not implemented.
+- Recovery timing and repeated disconnect cycles are not verified.
+- This test does not validate communication with the actual DUT.
 
 
 ## Software regression
@@ -169,7 +217,15 @@ Latest verified GitHub Actions results for commit `dabbc90`:
 - pytest: 201 passed, 6 deselected
 - mypy: Success, no issues found in 29 source files
 
-The 6 physical HIL tests are excluded from software CI.
+Latest local software regression after adding the runtime
+USB disconnect test:
+
+- pytest: 201 passed, 7 deselected
+- Duration: 0.34 seconds
+
+The 7 physical HIL tests are deselected in the latest local
+software regression. The previous GitHub Actions run at
+commit dabbc90 excluded 6 physical HIL tests.
 Physical hardware validation is performed separately on Raspberry Pi 5.
 
 
@@ -178,8 +234,8 @@ Physical hardware validation is performed separately on Raspberry Pi 5.
 - Relay get_channel() reports commanded state, not physical contact feedback.
 - Physical contact switching was manually verified with a multimeter in earlier validation.
 - Relay clicks and LEDs were observed during the combined test.
-- Automatic USB reconnection is not implemented or verified.
-- Same-adapter recovery requires explicit close/open.
+- Automatic USB reconnection is not implemented or verified; manual runtime recovery has been validated.
+- Same-adapter recovery via explicit close/open is physically verified; automatic reconnection remains unimplemented.
 - Only one controlled reboot cycle has been validated.
 - Long-duration stress testing has not been performed.
 - UART communication with the actual DUT has not yet been verified.
