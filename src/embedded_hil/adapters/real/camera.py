@@ -36,7 +36,7 @@ class RealCameraAdapter:
             if self._backend_factory is not None:
                 camera = self._backend_factory()
             else:
-                from picamera2 import Picamera2  # type: ignore[import-untyped]
+                from picamera2 import Picamera2  # type: ignore[import-not-found,import-untyped]
 
                 camera = Picamera2(self.camera_index)
 
