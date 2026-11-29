@@ -16,6 +16,9 @@ hardware:
     channels: 4
   camera:
     driver: picamera2
+    camera_index: 0
+    width: 640
+    height: 480
   sonar_emulator:
     driver: pico_hcsr04
     port: auto

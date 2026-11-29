@@ -340,3 +340,131 @@ def test_validate_bench_config_accepts_valid_uart_port(
     }
 
     validate_bench_config(config)
+
+def test_validate_bench_config_accepts_valid_camera() -> None:
+    config = {
+        "hardware": {
+            "uart": {
+                "driver": "pyserial",
+                "port": "auto",
+                "baudrate": 115200,
+            },
+            "relay": {
+                "driver": "usb_relay",
+                "channels": 4,
+            },
+            "camera": {
+                "driver": "picamera2",
+                "camera_index": 0,
+                "width": 640,
+                "height": 480,
+            },
+        }
+    }
+
+    assert validate_bench_config(config) is None
+
+@pytest.mark.parametrize(
+    "driver",
+    [None, "", "opencv", "unknown_driver", 123, True],
+)
+def test_validate_bench_config_rejects_invalid_camera_driver(
+    driver: object,
+) -> None:
+    config = {
+        "hardware": {
+            "uart": {
+                "driver": "pyserial",
+                "port": "auto",
+                "baudrate": 115200,
+            },
+            "relay": {
+                "driver": "usb_relay",
+                "channels": 4,
+            },
+            "camera": {
+                "driver": driver,
+                "camera_index": 0,
+                "width": 640,
+                "height": 480,
+            },
+        }
+    }
+
+    with pytest.raises(ValueError, match="Invalid camera driver"):
+        validate_bench_config(config)
+
+@pytest.mark.parametrize(
+    "parameter",
+    ["width", "height"],
+)
+@pytest.mark.parametrize(
+    "value",
+    [0, -1, "640", None, True, False, 640.5],
+)
+def test_validate_bench_config_rejects_invalid_camera_dimensions(
+    parameter: str,
+    value: object,
+) -> None:
+    camera = {
+        "driver": "picamera2",
+        "camera_index": 0,
+        "width": 640,
+        "height": 480,
+    }
+
+    camera[parameter] = value
+
+    config = {
+        "hardware": {
+            "uart": {
+                "driver": "pyserial",
+                "port": "auto",
+                "baudrate": 115200,
+            },
+            "relay": {
+                "driver": "usb_relay",
+                "channels": 4,
+            },
+            "camera": camera,
+        }
+    }
+
+    with pytest.raises(
+        ValueError,
+        match="Camera width and height must be positive integers",
+    ):
+        validate_bench_config(config)
+
+@pytest.mark.parametrize(
+    "camera_index",
+    [-1, "0", None, True, False, 0.5],
+)
+def test_validate_bench_config_rejects_invalid_camera_index(
+    camera_index: object,
+) -> None:
+    config = {
+        "hardware": {
+            "uart": {
+                "driver": "pyserial",
+                "port": "auto",
+                "baudrate": 115200,
+            },
+            "relay": {
+                "driver": "usb_relay",
+                "channels": 4,
+            },
+            "camera": {
+                "driver": "picamera2",
+                "camera_index": camera_index,
+                "width": 640,
+                "height": 480,
+            },
+        }
+    }
+
+    with pytest.raises(
+        ValueError,
+        match="Camera index must be a non-negative integer",
+    ):
+        validate_bench_config(config)

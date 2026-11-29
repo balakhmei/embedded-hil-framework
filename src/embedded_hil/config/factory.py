@@ -3,8 +3,8 @@ from typing import Any
 
 from embedded_hil.adapters.real.serial import RealSerialAdapter
 from embedded_hil.adapters.real.relay import RealRelayAdapter
+from embedded_hil.adapters.real.camera import RealCameraAdapter
 from embedded_hil.discovery import serial as serial_discovery
-
 
 
 def create_uart_adapter(config: dict[str, Any]) -> RealSerialAdapter:
@@ -98,11 +98,60 @@ def create_relay_adapter(config: dict[str, Any]) -> RealRelayAdapter:
 
     raise ValueError(f"Unsupported relay driver: {driver}")
 
+
+def create_camera_adapter(
+    config: dict[str, Any],
+) -> RealCameraAdapter:
+    """Create a camera adapter without opening the device."""
+    driver = config.get("driver")
+
+    if driver != "picamera2":
+        raise ValueError(
+            f"Unsupported camera driver: {driver}"
+        )
+
+    width = config.get("width", 640)
+    height = config.get("height", 480)
+    camera_index = config.get("camera_index", 0)
+
+    if (
+        type(width) is not int
+        or width <= 0
+        or type(height) is not int
+        or height <= 0
+    ):
+        raise ValueError(
+            "Camera width and height must be positive integers"
+        )
+
+    if type(camera_index) is not int or camera_index < 0:
+        raise ValueError(
+            "Camera index must be a non-negative integer"
+        )
+
+    return RealCameraAdapter(
+        width=width,
+        height=height,
+        camera_index=camera_index,
+    )
+
+
 def create_hardware_adapters(
     config: dict[str, Any],
-) -> dict[str, RealSerialAdapter | RealRelayAdapter]:
+) -> dict[
+    str,
+    RealSerialAdapter | RealRelayAdapter | RealCameraAdapter,
+]:
     """Create hardware adapters without opening connections."""
-    return {
+    adapters: dict[
+        str,
+        RealSerialAdapter | RealRelayAdapter | RealCameraAdapter,
+    ] = {
         "uart": create_uart_adapter(config["uart"]),
         "relay": create_relay_adapter(config["relay"]),
     }
+
+    if "camera" in config:
+        adapters["camera"] = create_camera_adapter(config["camera"])
+
+    return adapters

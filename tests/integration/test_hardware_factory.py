@@ -30,6 +30,7 @@ def test_create_uart_adapter_from_yaml() -> None:
     assert adapter.baudrate == 115200
     assert adapter._serial is None
 
+
 def test_create_relay_adapter_from_yaml_requires_port_discovery() -> None:
     config_path = Path("configs/bench.rpi5.example.yaml")
 
@@ -41,6 +42,7 @@ def test_create_relay_adapter_from_yaml_requires_port_discovery() -> None:
         match="Automatic relay port discovery is not implemented",
     ):
         create_relay_adapter(relay_config)
+
 
 def test_create_relay_adapter_from_yaml_with_explicit_port() -> None:
     config_path = Path("configs/bench.rpi5.example.yaml")
@@ -56,6 +58,7 @@ def test_create_relay_adapter_from_yaml_with_explicit_port() -> None:
     assert isinstance(adapter, RealRelayAdapter)
     assert adapter.port == "/dev/serial/by-id/test-relay"
     assert adapter._serial is None
+
 
 def test_create_hardware_adapters_from_yaml() -> None:
     config_path = Path("configs/bench.rpi5.example.yaml")
@@ -84,6 +87,7 @@ def test_create_hardware_adapters_from_yaml() -> None:
     assert adapters["uart"]._serial is None
     assert adapters["relay"]._serial is None
 
+
 def test_create_hardware_adapters_rejects_invalid_relay_config() -> None:
     hardware_config = {
         "uart": {
@@ -104,6 +108,7 @@ def test_create_hardware_adapters_rejects_invalid_relay_config() -> None:
     ):
         create_hardware_adapters(hardware_config)
 
+
 def test_create_hardware_adapters_rejects_invalid_uart_config() -> None:
     hardware_config = {
         "uart": {
@@ -123,6 +128,7 @@ def test_create_hardware_adapters_rejects_invalid_uart_config() -> None:
         match="Unsupported UART driver: unsupported_uart",
     ):
         create_hardware_adapters(hardware_config)
+
 
 def test_create_uart_adapter_from_yaml_auto_discovers_port() -> None:
     config_path = Path("configs/bench.rpi5.example.yaml")
@@ -150,6 +156,7 @@ def test_create_uart_adapter_from_yaml_auto_discovers_port() -> None:
     assert adapter.baudrate == 115200
     assert adapter._serial is None
 
+
 def test_create_uart_adapter_auto_discovers_serial_port() -> None:
     config = {
         "driver": "pyserial",
@@ -174,6 +181,7 @@ def test_create_uart_adapter_auto_discovers_serial_port() -> None:
     assert adapter.port == "/dev/cu.usbserial-FT232R"
     assert adapter.baudrate == 115200
     assert adapter._serial is None
+
 
 def test_create_uart_adapter_auto_discovers_by_serial_number() -> None:
     config = {
@@ -202,6 +210,7 @@ def test_create_uart_adapter_auto_discovers_by_serial_number() -> None:
     assert adapter.baudrate == 115200
     assert adapter._serial is None
 
+
 def test_create_uart_adapter_rejects_missing_usb_device() -> None:
     config = {
         "driver": "pyserial",
@@ -225,3 +234,45 @@ def test_create_uart_adapter_rejects_missing_usb_device() -> None:
         vid=0x0403,
         pid=0x6001,
     )
+
+
+def test_create_hardware_adapters_with_camera() -> None:
+    """Factory creates UART, relay and optional camera lazily."""
+    from embedded_hil.adapters.real.camera import RealCameraAdapter
+    from embedded_hil.adapters.real.relay import RealRelayAdapter
+    from embedded_hil.adapters.real.serial import RealSerialAdapter
+    from embedded_hil.config.factory import create_hardware_adapters
+
+    config = {
+        "uart": {
+            "driver": "pyserial",
+            "port": "/dev/ttyUSB0",
+            "baudrate": 115200,
+        },
+        "relay": {
+            "driver": "usb_relay",
+            "port": "/dev/ttyUSB1",
+            "channels": 4,
+        },
+        "camera": {
+            "driver": "picamera2",
+            "width": 1280,
+            "height": 720,
+            "camera_index": 0,
+        },
+    }
+
+    adapters = create_hardware_adapters(config)
+
+    assert set(adapters) == {"uart", "relay", "camera"}
+
+    assert isinstance(adapters["uart"], RealSerialAdapter)
+    assert isinstance(adapters["relay"], RealRelayAdapter)
+    assert isinstance(adapters["camera"], RealCameraAdapter)
+
+    camera = adapters["camera"]
+    assert camera.width == 1280
+    assert camera.height == 720
+    assert camera.camera_index == 0
+    assert camera._camera is None
+    assert camera._is_open is False

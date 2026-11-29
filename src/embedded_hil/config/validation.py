@@ -100,3 +100,40 @@ def validate_bench_config(config: dict[str, Any]) -> None:
         raise ValueError(
             f"Invalid relay channels: {channels}"
         )
+
+    if "camera" in hardware:
+        camera = hardware["camera"]
+
+        if not isinstance(camera, dict):
+            raise ValueError(
+                "camera must be a mapping"
+            )
+
+        driver = camera.get("driver")
+
+        if driver != "picamera2":
+            raise ValueError(
+                f"Invalid camera driver: {driver}"
+            )
+
+        width = camera.get("width", 640)
+        height = camera.get("height", 480)
+        camera_index = camera.get("camera_index", 0)
+
+        if (
+            type(width) is not int
+            or width <= 0
+            or type(height) is not int
+            or height <= 0
+        ):
+            raise ValueError(
+                "Camera width and height must be positive integers"
+            )
+
+        if (
+            type(camera_index) is not int
+            or camera_index < 0
+        ):
+            raise ValueError(
+                "Camera index must be a non-negative integer"
+            )
