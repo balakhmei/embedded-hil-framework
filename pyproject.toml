@@ -21,6 +21,7 @@ test = [
     "types-pyserial",
     "types-PyYAML",
     "pyserial>=3.5,<4",
+    "numpy>=1.24,<3",
 ]
 
 hil = ["PyYAML>=6,<7"]
