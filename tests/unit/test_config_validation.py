@@ -468,3 +468,64 @@ def test_validate_bench_config_rejects_invalid_camera_index(
         match="Camera index must be a non-negative integer",
     ):
         validate_bench_config(config)
+
+@pytest.mark.parametrize("autofocus", [True, False])
+def test_validate_bench_config_accepts_valid_camera_autofocus(
+    autofocus: bool,
+) -> None:
+    config = {
+        "hardware": {
+            "uart": {
+                "driver": "pyserial",
+                "port": "auto",
+                "baudrate": 115200,
+            },
+            "relay": {
+                "driver": "usb_relay",
+                "channels": 4,
+            },
+            "camera": {
+                "driver": "picamera2",
+                "camera_index": 0,
+                "width": 640,
+                "height": 480,
+                "autofocus": autofocus,
+            },
+        }
+    }
+
+    assert validate_bench_config(config) is None
+
+@pytest.mark.parametrize(
+    "autofocus",
+    [None, 0, 1, "true", "false", [], {}],
+)
+def test_validate_bench_config_rejects_invalid_camera_autofocus(
+    autofocus: object,
+) -> None:
+    config = {
+        "hardware": {
+            "uart": {
+                "driver": "pyserial",
+                "port": "auto",
+                "baudrate": 115200,
+            },
+            "relay": {
+                "driver": "usb_relay",
+                "channels": 4,
+            },
+            "camera": {
+                "driver": "picamera2",
+                "camera_index": 0,
+                "width": 640,
+                "height": 480,
+                "autofocus": autofocus,
+            },
+        }
+    }
+
+    with pytest.raises(
+        ValueError,
+        match="Camera autofocus must be a boolean",
+    ):
+        validate_bench_config(config)

@@ -150,3 +150,54 @@ def test_camera_can_reopen_with_injected_backend() -> None:
 
     assert camera._camera is None
     assert camera._is_open is False
+
+
+def test_camera_autofocus_success() -> None:
+    """Autofocus must run once when enabled."""
+    from unittest.mock import MagicMock
+
+    backend = MagicMock()
+    backend.autofocus_cycle.return_value = True
+
+    camera = RealCameraAdapter(
+        backend=backend,
+        autofocus=True,
+    )
+
+    try:
+        camera.open()
+
+        backend.start.assert_called_once()
+        backend.autofocus_cycle.assert_called_once()
+        assert camera._is_open is True
+    finally:
+        camera.close()
+
+    backend.stop.assert_called_once()
+    backend.close.assert_called_once()
+
+
+def test_camera_autofocus_failure_cleans_up() -> None:
+    """Failed autofocus must release camera resources."""
+    from unittest.mock import MagicMock
+
+    backend = MagicMock()
+    backend.autofocus_cycle.return_value = False
+
+    camera = RealCameraAdapter(
+        backend=backend,
+        autofocus=True,
+    )
+
+    with pytest.raises(
+        RuntimeError,
+        match="Camera autofocus failed",
+    ):
+        camera.open()
+
+    backend.start.assert_called_once()
+    backend.autofocus_cycle.assert_called_once()
+    backend.close.assert_called_once()
+
+    assert camera._camera is None
+    assert camera._is_open is False

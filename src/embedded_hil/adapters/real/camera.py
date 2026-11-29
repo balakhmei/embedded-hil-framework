@@ -16,10 +16,12 @@ class RealCameraAdapter:
         camera_index: int = 0,
         backend: Any = None,
         backend_factory: Any = None,
+        autofocus: bool = False,
     ) -> None:
         self.width = width
         self.height = height
         self.camera_index = camera_index
+        self.autofocus = autofocus
 
         self._camera = backend
         self._backend_factory = backend_factory
@@ -49,6 +51,12 @@ class RealCameraAdapter:
             )
             camera.configure(config)
             camera.start()
+
+            if self.autofocus:
+                success = camera.autofocus_cycle()
+                if not success:
+                    raise RuntimeError("Camera autofocus failed")
+
         except Exception:
             try:
                 camera.close()

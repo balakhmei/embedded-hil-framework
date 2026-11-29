@@ -113,6 +113,7 @@ def create_camera_adapter(
     width = config.get("width", 640)
     height = config.get("height", 480)
     camera_index = config.get("camera_index", 0)
+    autofocus = config.get("autofocus", False)
 
     if (
         type(width) is not int
@@ -129,10 +130,16 @@ def create_camera_adapter(
             "Camera index must be a non-negative integer"
         )
 
+    if type(autofocus) is not bool:
+        raise ValueError(
+            "Camera autofocus must be a boolean"
+        )
+
     return RealCameraAdapter(
         width=width,
         height=height,
         camera_index=camera_index,
+        autofocus=autofocus,
     )
 
 

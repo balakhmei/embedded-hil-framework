@@ -32,6 +32,7 @@ def test_camera_factory_uses_defaults() -> None:
     assert camera.width == 640
     assert camera.height == 480
     assert camera.camera_index == 0
+    assert camera.autofocus is False
 
 
 @pytest.mark.parametrize(
@@ -52,4 +53,44 @@ def test_camera_factory_rejects_invalid_config(
 ) -> None:
     """Factory rejects unsupported or invalid settings."""
     with pytest.raises(ValueError):
+        create_camera_adapter(config)
+
+
+@pytest.mark.parametrize("autofocus", [True, False])
+def test_camera_factory_passes_autofocus(
+    autofocus: bool,
+) -> None:
+    """Factory passes autofocus setting to camera adapter."""
+    config = {
+        "driver": "picamera2",
+        "width": 640,
+        "height": 480,
+        "camera_index": 0,
+        "autofocus": autofocus,
+    }
+
+    camera = create_camera_adapter(config)
+
+    assert isinstance(camera, RealCameraAdapter)
+    assert camera.autofocus is autofocus
+    assert camera._is_open is False
+
+
+@pytest.mark.parametrize(
+    "autofocus",
+    [None, 0, 1, "true", "false", [], {}],
+)
+def test_camera_factory_rejects_invalid_autofocus(
+    autofocus: object,
+) -> None:
+    """Factory rejects non-boolean autofocus values."""
+    config = {
+        "driver": "picamera2",
+        "autofocus": autofocus,
+    }
+
+    with pytest.raises(
+        ValueError,
+        match="Camera autofocus must be a boolean",
+    ):
         create_camera_adapter(config)

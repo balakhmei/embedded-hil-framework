@@ -137,3 +137,10 @@ def validate_bench_config(config: dict[str, Any]) -> None:
             raise ValueError(
                 "Camera index must be a non-negative integer"
             )
+
+        autofocus = camera.get("autofocus", False)
+
+        if type(autofocus) is not bool:
+            raise ValueError(
+                "Camera autofocus must be a boolean"
+            )
