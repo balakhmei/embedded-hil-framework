@@ -285,3 +285,48 @@ def test_create_hardware_adapters_with_camera() -> None:
     assert camera.camera_index == 0
     assert camera._camera is None
     assert camera._is_open is False
+
+
+def test_create_hardware_adapters_from_yaml_auto_discovery() -> None:
+    """Create all hardware adapters from YAML without opening devices."""
+    from embedded_hil.adapters.real.camera import RealCameraAdapter
+
+    config = load_yaml_config(
+        Path("configs/bench.rpi5.example.yaml")
+    )
+
+    def fake_discovery(
+        vid: int,
+        pid: int,
+    ) -> str:
+        ports = {
+            (0x0403, 0x6001): "/dev/ttyUSB-uart",
+            (0x1A86, 0x7523): "/dev/ttyUSB-relay",
+        }
+        return ports[(vid, pid)]
+
+    with patch(
+        "embedded_hil.config.factory.serial_discovery.find_serial_port",
+        side_effect=fake_discovery,
+    ) as mock_discovery:
+        adapters = create_hardware_adapters(config["hardware"])
+
+    assert set(adapters) == {"uart", "relay", "camera"}
+
+    assert isinstance(adapters["uart"], RealSerialAdapter)
+    assert isinstance(adapters["relay"], RealRelayAdapter)
+    assert isinstance(adapters["camera"], RealCameraAdapter)
+
+    assert adapters["uart"].port == "/dev/ttyUSB-uart"
+    assert adapters["relay"].port == "/dev/ttyUSB-relay"
+
+    assert adapters["uart"]._serial is None
+    assert adapters["relay"]._serial is None
+
+    camera = adapters["camera"]
+    assert camera.width == 640
+    assert camera.height == 480
+    assert camera.autofocus is True
+    assert camera._camera is None
+
+    assert mock_discovery.call_count == 2
