@@ -12,7 +12,9 @@ hardware:
     pid: 0x6001
   relay:
     driver: usb_relay
-    port: auto # Future: resolve by USB identity and fail on ambiguity
+    port: auto
+    vid: 0x1A86
+    pid: 0x7523
     channels: 4
   camera:
     driver: picamera2

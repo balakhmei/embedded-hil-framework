@@ -83,9 +83,29 @@ def create_relay_adapter(config: dict[str, Any]) -> RealRelayAdapter:
             )
 
         if port == "auto":
-            raise ValueError(
-                "Automatic relay port discovery is not implemented"
+            if "vid" not in config or "pid" not in config:
+                raise ValueError(
+                    "Relay auto discovery requires VID and PID"
+                )
+
+            vid = config["vid"]
+            pid = config["pid"]
+
+            for usb_id in (vid, pid):
+                if type(usb_id) is not int or not 0 <= usb_id <= 0xFFFF:
+                    raise ValueError(
+                        "Relay VID and PID must be 16-bit integers"
+                    )
+
+            port = serial_discovery.find_serial_port(
+                vid=vid,
+                pid=pid,
             )
+
+            if port is None:
+                raise ValueError(
+                    "Relay device not found for configured VID/PID"
+                )
 
         channels = config.get("channels")
 

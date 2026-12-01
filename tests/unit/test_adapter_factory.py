@@ -78,7 +78,7 @@ def test_create_relay_adapter_rejects_unknown_driver() -> None:
     ):
         create_relay_adapter(config)
 
-def test_create_relay_adapter_rejects_auto_port() -> None:
+def test_create_relay_adapter_auto_requires_vid_pid() -> None:
     config = {
         "driver": "usb_relay",
         "port": "auto",
@@ -87,7 +87,7 @@ def test_create_relay_adapter_rejects_auto_port() -> None:
 
     with pytest.raises(
         ValueError,
-        match="Automatic relay port discovery is not implemented",
+        match="Relay auto discovery requires VID and PID",
     ):
         create_relay_adapter(config)
 
@@ -256,3 +256,127 @@ def test_create_uart_adapter_rejects_invalid_usb_id(
         match="UART VID and PID must be 16-bit integers",
     ):
         create_uart_adapter(config)
+
+def test_create_relay_adapter_auto_device_not_found(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    config = {
+        "driver": "usb_relay",
+        "port": "auto",
+        "vid": 0x1A86,
+        "pid": 0x7523,
+        "channels": 4,
+    }
+
+    def fake_find_serial_port(
+        vid: int,
+        pid: int,
+    ) -> None:
+        assert vid == 0x1A86
+        assert pid == 0x7523
+        return None
+
+    monkeypatch.setattr(
+        "embedded_hil.config.factory.serial_discovery.find_serial_port",
+        fake_find_serial_port,
+    )
+
+    with pytest.raises(
+        ValueError,
+        match="Relay device not found for configured VID/PID",
+    ):
+        create_relay_adapter(config)
+
+def test_create_relay_adapter_auto_rejects_multiple_devices(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    config = {
+        "driver": "usb_relay",
+        "port": "auto",
+        "vid": 0x1A86,
+        "pid": 0x7523,
+        "channels": 4,
+    }
+
+    def fake_find_serial_port(
+        vid: int,
+        pid: int,
+    ) -> str:
+        assert vid == 0x1A86
+        assert pid == 0x7523
+        raise ValueError(
+            "Multiple serial devices match VID/PID"
+        )
+
+    monkeypatch.setattr(
+        "embedded_hil.config.factory.serial_discovery.find_serial_port",
+        fake_find_serial_port,
+    )
+
+    with pytest.raises(
+        ValueError,
+        match="Multiple serial devices match VID/PID",
+    ):
+        create_relay_adapter(config)
+
+@pytest.mark.parametrize(
+    "vid,pid",
+    [
+        (-1, 0x7523),
+        (0x10000, 0x7523),
+        (0x1A86, -1),
+        (0x1A86, 0x10000),
+        (True, 0x7523),
+        (0x1A86, False),
+        ("0x1A86", 0x7523),
+        (0x1A86, None),
+        (1.5, 0x7523),
+    ],
+)
+def test_create_relay_adapter_auto_rejects_invalid_usb_ids(
+    vid: object,
+    pid: object,
+) -> None:
+    config = {
+        "driver": "usb_relay",
+        "port": "auto",
+        "vid": vid,
+        "pid": pid,
+        "channels": 4,
+    }
+
+    with pytest.raises(
+        ValueError,
+        match="Relay VID and PID must be 16-bit integers",
+    ):
+        create_relay_adapter(config)
+
+def test_create_relay_adapter_auto_discovers_port(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    config = {
+        "driver": "usb_relay",
+        "port": "auto",
+        "vid": 0x1A86,
+        "pid": 0x7523,
+        "channels": 4,
+    }
+
+    def fake_find_serial_port(
+        vid: int,
+        pid: int,
+    ) -> str:
+        assert vid == 0x1A86
+        assert pid == 0x7523
+        return "/dev/ttyUSB-test"
+
+    monkeypatch.setattr(
+        "embedded_hil.config.factory.serial_discovery.find_serial_port",
+        fake_find_serial_port,
+    )
+
+    adapter = create_relay_adapter(config)
+
+    assert isinstance(adapter, RealRelayAdapter)
+    assert adapter.port == "/dev/ttyUSB-test"
+    assert adapter._serial is None

@@ -31,17 +31,26 @@ def test_create_uart_adapter_from_yaml() -> None:
     assert adapter._serial is None
 
 
-def test_create_relay_adapter_from_yaml_requires_port_discovery() -> None:
+def test_create_relay_adapter_from_yaml_auto_discovery() -> None:
     config_path = Path("configs/bench.rpi5.example.yaml")
 
     config = load_yaml_config(config_path)
     relay_config = config["hardware"]["relay"]
 
-    with pytest.raises(
-        ValueError,
-        match="Automatic relay port discovery is not implemented",
-    ):
-        create_relay_adapter(relay_config)
+    with patch(
+        "embedded_hil.config.factory.serial_discovery.find_serial_port",
+        return_value="/dev/ttyUSB-test",
+    ) as mock_discovery:
+        adapter = create_relay_adapter(relay_config)
+
+    mock_discovery.assert_called_once_with(
+        vid=0x1A86,
+        pid=0x7523,
+    )
+
+    assert isinstance(adapter, RealRelayAdapter)
+    assert adapter.port == "/dev/ttyUSB-test"
+    assert adapter._serial is None
 
 
 def test_create_relay_adapter_from_yaml_with_explicit_port() -> None:
