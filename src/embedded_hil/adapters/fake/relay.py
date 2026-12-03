@@ -11,6 +11,14 @@ class FakeRelayAdapter:
             for channel in range(1, channels + 1)
         }
 
+    def open(self) -> None:
+        """Simulate opening the relay connection."""
+        pass
+
+    def close(self) -> None:
+        """Simulate closing the relay connection."""
+        pass
+
     def set_channel(self, channel: int, enabled: bool) -> None:
         self._validate_channel(channel)
         self.channels[channel] = enabled

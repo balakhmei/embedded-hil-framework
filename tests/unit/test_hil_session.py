@@ -204,9 +204,17 @@ def test_hil_session_cleanup_order() -> None:
             super().close()
 
     class TrackingRelay(FakeRelayAdapter):
+        def open(self) -> None:
+            events.append("relay.open")
+            super().open()
+
         def all_off(self) -> None:
             events.append("relay.all_off")
             super().all_off()
+
+        def close(self) -> None:
+            events.append("relay.close")
+            super().close()
 
     class TrackingCamera(FakeCameraAdapter):
         def close(self) -> None:
@@ -229,8 +237,10 @@ def test_hil_session_cleanup_order() -> None:
         relay.set_channel(1, True)
 
     assert events == [
+        "relay.open",
         "camera.close",
         "relay.all_off",
+        "relay.close",
         "uart.close",
     ]
 
@@ -295,3 +305,61 @@ def test_hil_session_cannot_be_reused_after_init_failure() -> None:
     ):
         with session:
             pytest.fail("Session must not restart")
+
+def test_hil_session_relay_initialization_failure() -> None:
+    class FailingRelay(FakeRelayAdapter):
+        def open(self) -> None:
+            raise RuntimeError("Relay initialization failed")
+
+    uart = FakeSerialAdapter()
+    relay = FailingRelay(channels=4)
+
+    frame = Frame(
+        data=b"",
+        timestamp=0.0,
+        width=1,
+        height=1,
+        encoding="RGB",
+    )
+    camera = FakeCameraAdapter(frame)
+
+    with pytest.raises(
+        RuntimeError,
+        match="Relay initialization failed",
+    ):
+        with HILSession(uart, relay, camera):
+            pytest.fail("HIL session should not start")
+
+    assert uart.is_open is False
+    assert camera.is_open is False
+    assert relay.get_channel(1) is False
+
+def test_hil_session_relay_open_failure_with_cleanup_error() -> None:
+    class FailingRelay(FakeRelayAdapter):
+        def open(self) -> None:
+            raise RuntimeError("Relay initialization failed")
+
+        def all_off(self) -> None:
+            raise RuntimeError("Relay port is not open")
+
+    uart = FakeSerialAdapter()
+    relay = FailingRelay(channels=4)
+
+    frame = Frame(
+        data=b"",
+        timestamp=0.0,
+        width=1,
+        height=1,
+        encoding="RGB",
+    )
+    camera = FakeCameraAdapter(frame)
+
+    with pytest.raises(
+        RuntimeError,
+        match="Relay initialization failed",
+    ):
+        with HILSession(uart, relay, camera):
+            pytest.fail("HIL session should not start")
+
+    assert uart.is_open is False
+    assert camera.is_open is False

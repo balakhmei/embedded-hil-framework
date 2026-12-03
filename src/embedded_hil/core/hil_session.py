@@ -37,6 +37,8 @@ class HILSession:
             self._manager.register_cleanup(self.uart.close)
             self.uart.open()
 
+            self._manager.register_cleanup(self.relay.close)
+            self.relay.open()
             self._manager.register_cleanup(self.relay.all_off)
 
             self._manager.register_cleanup(self.camera.close)
