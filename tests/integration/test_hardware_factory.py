@@ -330,3 +330,65 @@ def test_create_hardware_adapters_from_yaml_auto_discovery() -> None:
     assert camera._camera is None
 
     assert mock_discovery.call_count == 2
+
+def test_hardware_factory_adapters_with_hil_session() -> None:
+    """Verify factory adapters work with HILSession lifecycle."""
+    from unittest.mock import patch
+
+    from embedded_hil.core.hil_session import HILSession
+
+    config = {
+        "uart": {
+            "driver": "pyserial",
+            "port": "/dev/test-uart",
+            "baudrate": 115200,
+        },
+        "relay": {
+            "driver": "usb_relay",
+            "port": "/dev/test-relay",
+            "channels": 4,
+        },
+        "camera": {
+            "driver": "picamera2",
+            "width": 640,
+            "height": 480,
+        },
+    }
+
+    adapters = create_hardware_adapters(config)
+    events: list[str] = []
+
+    def record(event: str):
+        def callback() -> None:
+            events.append(event)
+        return callback
+
+    with (
+        patch.object(adapters["uart"], "open", record("uart.open")),
+        patch.object(adapters["uart"], "close", record("uart.close")),
+        patch.object(adapters["relay"], "open", record("relay.open")),
+        patch.object(adapters["relay"], "all_off", record("relay.all_off")),
+        patch.object(adapters["relay"], "close", record("relay.close")),
+        patch.object(adapters["camera"], "open", record("camera.open")),
+        patch.object(adapters["camera"], "close", record("camera.close")),
+    ):
+        with HILSession(
+            uart=adapters["uart"],
+            relay=adapters["relay"],
+            camera=adapters["camera"],
+        ):
+            assert events == [
+                "uart.open",
+                "relay.open",
+                "camera.open",
+            ]
+
+    assert events == [
+        "uart.open",
+        "relay.open",
+        "camera.open",
+        "camera.close",
+        "relay.all_off",
+        "relay.close",
+        "uart.close",
+    ]
