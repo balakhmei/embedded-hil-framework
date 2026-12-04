@@ -363,3 +363,86 @@ def test_hil_session_relay_open_failure_with_cleanup_error() -> None:
 
     assert uart.is_open is False
     assert camera.is_open is False
+
+def test_hil_session_relay_all_off_failure_still_closes_devices() -> None:
+    events: list[str] = []
+
+    class FailingRelay(FakeRelayAdapter):
+        def all_off(self) -> None:
+            events.append("relay.all_off")
+            raise RuntimeError("Relay all_off failed")
+
+        def close(self) -> None:
+            events.append("relay.close")
+            super().close()
+
+    class TrackingUART(FakeSerialAdapter):
+        def close(self) -> None:
+            events.append("uart.close")
+            super().close()
+
+    class TrackingCamera(FakeCameraAdapter):
+        def close(self) -> None:
+            events.append("camera.close")
+            super().close()
+
+    uart = TrackingUART()
+    relay = FailingRelay(channels=4)
+    camera = TrackingCamera(
+        Frame(
+            data=b"",
+            timestamp=0.0,
+            width=1,
+            height=1,
+            encoding="RGB",
+        )
+    )
+
+    with pytest.raises(ExceptionGroup) as exc_info:
+        with HILSession(uart, relay, camera):
+            pass
+
+    assert [str(error) for error in exc_info.value.exceptions] == [
+        "Relay all_off failed"
+    ]
+
+    assert events == [
+        "camera.close",
+        "relay.all_off",
+        "relay.close",
+        "uart.close",
+    ]
+
+    assert uart.is_open is False
+    assert camera.is_open is False
+
+def test_hil_session_runtime_and_relay_cleanup_failures() -> None:
+    class FailingRelay(FakeRelayAdapter):
+        def all_off(self) -> None:
+            raise RuntimeError("Relay cleanup failed")
+
+    uart = FakeSerialAdapter()
+    relay = FailingRelay(channels=4)
+    camera = FakeCameraAdapter(
+        Frame(
+            data=b"",
+            timestamp=0.0,
+            width=1,
+            height=1,
+            encoding="RGB",
+        )
+    )
+
+    with pytest.raises(ExceptionGroup) as exc_info:
+        with HILSession(uart, relay, camera):
+            raise RuntimeError("HIL test execution failed")
+
+    errors = [str(error) for error in exc_info.value.exceptions]
+
+    assert errors == [
+        "HIL test execution failed",
+        "Relay cleanup failed",
+    ]
+
+    assert uart.is_open is False
+    assert camera.is_open is False
