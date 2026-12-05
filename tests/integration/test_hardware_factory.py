@@ -148,6 +148,7 @@ def test_create_uart_adapter_from_yaml_auto_discovers_port() -> None:
     assert uart_config["port"] == "auto"
     assert uart_config["vid"] == 0x0403
     assert uart_config["pid"] == 0x6001
+    assert uart_config["serial_number"] == "A5069RR4"
 
     with patch(
         "embedded_hil.discovery.serial.find_serial_port",
@@ -158,6 +159,7 @@ def test_create_uart_adapter_from_yaml_auto_discovers_port() -> None:
     mock_discovery.assert_called_once_with(
         vid=0x0403,
         pid=0x6001,
+        serial_number="A5069RR4",
     )
 
     assert isinstance(adapter, RealSerialAdapter)
@@ -298,7 +300,13 @@ def test_create_hardware_adapters_from_yaml_auto_discovery() -> None:
     def fake_discovery(
         vid: int,
         pid: int,
+        serial_number: str | None = None,
     ) -> str:
+        if (vid, pid) == (0x0403, 0x6001):
+            assert serial_number == "A5069RR4"
+        else:
+            assert serial_number is None
+
         ports = {
             (0x0403, 0x6001): "/dev/ttyUSB-uart",
             (0x1A86, 0x7523): "/dev/ttyUSB-relay",
