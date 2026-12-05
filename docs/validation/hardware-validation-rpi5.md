@@ -249,3 +249,63 @@ Physical hardware validation is performed separately on Raspberry Pi 5.
 3. Hardware feedback for relay contact verification.
 4. Long-duration reliability testing.
 5. Repeated reboot and USB enumeration reliability testing.
+
+## Physical USB infrastructure validation — 2026-12-05
+
+A controlled USB disconnect/reconnect validation was performed
+on the Raspberry Pi 5 with a powered 16-port USB hub.
+
+Devices:
+
+- FT232R UART: VID:PID 0403:6001, serial A5069RR4
+- LCUS-4 relay: CH340, VID:PID 1A86:7523
+- FT232R TX/RX connected for loopback
+- LCUS-4 relay contacts disconnected from external loads
+
+### FT232R results
+
+- Initial discovery: /dev/ttyUSB2
+- Detection after physical disconnect: None
+- LCUS-4 remained available during disconnect
+- Rediscovery after reconnect: /dev/ttyUSB1
+- Persistent by-id identity retained
+- UART loopback after reconnect: PASS
+- Payload: USB_RECONNECT_TEST
+
+### LCUS-4 results
+
+- Initial discovery: /dev/ttyUSB0
+- Detection after physical disconnect: None
+- FT232R remained available during disconnect
+- Rediscovery after reconnect: /dev/ttyUSB0
+- Serial port open/close after reconnect: PASS
+- Channel 1 ON/OFF commands: PASS
+- Relay click and status indicator: manually confirmed
+
+### USB identification findings
+
+FT232R provides a unique USB serial number, A5069RR4.
+
+The LCUS-4 CH340 reports ID_SERIAL=1a86_USB_Serial
+without an ID_SERIAL_SHORT value.
+
+Both devices expose /dev/serial/by-id/ and
+/dev/serial/by-path/ symbolic links.
+
+The current VID/PID discovery rejects ambiguous matches.
+Physical USB path identification may be useful if multiple
+CH340 devices are introduced.
+
+### Validation scope and limitations
+
+- Physical disconnect detection: PASS for both adapters
+- Rediscovery after reconnect: PASS for both adapters
+- Functional communication after reconnect: PASS
+- No Raspberry Pi reboot was required
+- Recovery used fresh discovery and new adapter connections
+- Automatic recovery of an active connection was not tested
+  in this validation session
+- Relay contact state was not electrically measured
+  in this validation session
+- Repeated reconnect cycles and long-duration reliability
+  remain unverified
