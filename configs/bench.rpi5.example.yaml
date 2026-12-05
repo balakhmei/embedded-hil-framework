@@ -8,6 +8,7 @@ hardware:
     driver: pyserial
     port: auto
     baudrate: 115200
+    serial_number: A5069RR4
     vid: 0x0403
     pid: 0x6001
   relay:

@@ -309,3 +309,72 @@ CH340 devices are introduced.
   in this validation session
 - Repeated reconnect cycles and long-duration reliability
   remain unverified
+
+## HILSession runtime UART disconnect validation — 2026-12-06
+
+A controlled physical FT232R USB disconnect was performed
+during an active HILSession on Raspberry Pi 5.
+
+### Test configuration
+
+- Host: Raspberry Pi 5
+- UART: FT232R, serial A5069RR4, TX/RX loopback
+- Relay: LCUS-4, CH340 USB interface
+- Camera: Raspberry Pi Camera Module 3, 640x480 RGB888
+- Relay contacts: no external electrical loads
+- Configuration: configs/bench.rpi5.example.yaml
+- Test: tests/hil/test_hil_session_runtime_disconnect.py
+
+### Runtime disconnect test
+
+Command:
+
+    HIL_RUNTIME_DISCONNECT=1 pytest -v -s -o addopts="" tests/hil/test_hil_session_runtime_disconnect.py
+
+Results:
+
+- Initial HILSession initialization: PASS
+- UART loopback before disconnect: PASS
+- Camera frame capture: PASS
+- Relay channel 1 ON/OFF commands: PASS
+- Physical FT232R USB disconnect: performed manually
+- UART write failure after disconnect: detected
+- Exception propagation through HILSession: PASS
+- UART adapter closed: PASS
+- Relay adapter closed: PASS
+- Camera adapter closed: PASS
+- Overall result: 1 passed, 1 warning (25.78 seconds)
+
+### Recovery validation
+
+FT232R was manually reconnected after the failed session.
+
+The device was rediscovered using its persistent USB identity:
+
+    usb-FTDI_FT232R_USB_UART_A5069RR4-if00-port0
+
+A new HILSession was then validated using:
+
+    pytest -v -s -o addopts="" -m hil tests/hil/test_hil_session_smoke.py
+
+Results:
+
+- New HILSession initialization: PASS
+- UART loopback: PASS
+- Camera capture: PASS
+- Relay commands: PASS
+- Overall result: 1 passed, 1 warning (1.15 seconds)
+
+### Conclusions and limitations
+
+- Active-session UART disconnect handling: PASS
+- Software resource cleanup after UART failure: PASS
+- New-session operation after manual USB reconnect: PASS
+- Automatic recovery within the same HILSession: not implemented
+- Physical relay contact state during cleanup: not measured
+- Repeated disconnect/reconnect stress testing: not performed
+- Actual ESP32-S3 DUT communication: not tested
+
+Both test runs reported a Picamera2 setDaemon()
+DeprecationWarning from the installed system package.
+The warning did not cause either test to fail.
