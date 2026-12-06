@@ -378,3 +378,51 @@ Results:
 Both test runs reported a Picamera2 setDaemon()
 DeprecationWarning from the installed system package.
 The warning did not cause either test to fail.
+
+## Raspberry Pi 5 reboot recovery validation — 2026-12-06
+
+A controlled Raspberry Pi 5 reboot was performed to verify
+hardware rediscovery and HILSession operation after system startup.
+
+### Validation procedure
+
+- Raspberry Pi 5 rebooted using sudo reboot
+- SSH connection successfully re-established
+- USB device identities checked using /dev/serial/by-id/
+- Camera detection checked using rpicam-hello --list-cameras
+- Physical HILSession smoke test executed after reboot
+
+### Hardware identification after reboot
+
+- FT232R UART, serial A5069RR4: detected as /dev/ttyUSB1
+- LCUS-4 CH340 USB relay: detected as /dev/ttyUSB0
+- Camera Module 3, IMX708: detected as camera 0
+- Persistent USB by-id links: present for both serial devices
+
+### HIL smoke test
+
+Command:
+
+    pytest -v -s -o addopts="" -m hil tests/hil/test_hil_session_smoke.py
+
+Results:
+
+- Physical HILSession smoke test: PASS
+- Camera initialization through Picamera2: PASS
+- Relay channel 1 switching: manually confirmed by click and LED
+- Overall result: 1 passed, 1 warning (1.41 seconds)
+
+### Conclusions and limitations
+
+- Raspberry Pi reboot and SSH reconnection: PASS
+- USB device rediscovery after reboot: PASS
+- Camera detection after reboot: PASS
+- Physical HILSession operation after reboot: PASS
+- Manual hardware reconfiguration after reboot: not required
+- Automatic test execution on system startup: not tested
+- Operation without network connectivity: not tested
+- Relay contact state: not electrically measured
+- Long-duration and repeated reboot testing: not performed
+
+The Picamera2 setDaemon() DeprecationWarning was observed
+again and did not affect the test result.
