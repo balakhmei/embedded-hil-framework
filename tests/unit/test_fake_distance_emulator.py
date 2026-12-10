@@ -1,47 +1,67 @@
-
 import pytest
+
 from embedded_hil.adapters.fake.distance_emulator import (
     FakeDistanceEmulatorAdapter,
 )
 
 
 def test_emulator_lifecycle():
-    emulator = FakeDistanceEmulatorAdapter(300)
+    emulator = FakeDistanceEmulatorAdapter()
 
     assert emulator.is_running is False
-    assert emulator.distance_mm == 300
+    assert emulator.distance_mm is None
 
     emulator.start()
     assert emulator.is_running is True
+    assert emulator.distance_mm is None
 
     emulator.set_distance(1200)
     assert emulator.distance_mm == 1200
 
+    emulator.reset()
+    assert emulator.is_running is True
+    assert emulator.distance_mm is None
+
+    emulator.set_distance(500)
     emulator.stop()
     assert emulator.is_running is False
-
-    emulator.reset()
-    assert emulator.distance_mm == 300
-    assert emulator.is_running is False
+    assert emulator.distance_mm is None
 
 
 def test_set_distance_when_stopped():
-    emulator = FakeDistanceEmulatorAdapter(500)
+    emulator = FakeDistanceEmulatorAdapter()
 
     with pytest.raises(RuntimeError, match="Emulator is not running"):
         emulator.set_distance(1000)
 
 
-def test_negative_distance():
-    emulator = FakeDistanceEmulatorAdapter(500)
+@pytest.mark.parametrize("distance_mm", [-100, 0, 19, 4001])
+def test_invalid_distance(distance_mm):
+    emulator = FakeDistanceEmulatorAdapter()
     emulator.start()
 
-    with pytest.raises(ValueError, match="Distance cannot be negative"):
-        emulator.set_distance(-100)
+    with pytest.raises(ValueError):
+        emulator.set_distance(distance_mm)
 
-    assert emulator.distance_mm == 500
+    assert emulator.distance_mm is None
 
 
-def test_negative_default_distance():
-    with pytest.raises(ValueError, match="Distance cannot be negative"):
-        FakeDistanceEmulatorAdapter(-100)
+@pytest.mark.parametrize("distance_mm", [20, 4000])
+def test_valid_distance_boundaries(distance_mm):
+    emulator = FakeDistanceEmulatorAdapter()
+    emulator.start()
+
+    emulator.set_distance(distance_mm)
+
+    assert emulator.distance_mm == distance_mm
+
+
+@pytest.mark.parametrize("distance_mm", [True, 100.5, "100"])
+def test_invalid_distance_type(distance_mm):
+    emulator = FakeDistanceEmulatorAdapter()
+    emulator.start()
+
+    with pytest.raises(ValueError):
+        emulator.set_distance(distance_mm)
+
+    assert emulator.distance_mm is None
