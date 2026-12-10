@@ -1,7 +1,9 @@
-name: Unit tests
+name: Software CI
+
 on:
   push:
   pull_request:
+
 jobs:
   test:
     runs-on: ubuntu-latest
@@ -12,4 +14,4 @@ jobs:
           python-version: '3.11'
       - run: python -m pip install -e '.[test]'
       - run: python -m pytest -q
-      - run: python -m mypy src/embedded_hil
+      - run: python -m mypy .
