@@ -12,6 +12,7 @@ license = "MIT"
 authors = [{name = "Ihor Balakhmei"}]
 dependencies = [
     "PyYAML>=6,<7",
+    "pyserial>=3.5,<4",
 ]
 
 [project.optional-dependencies]
