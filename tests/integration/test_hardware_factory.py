@@ -7,6 +7,7 @@ from unittest.mock import patch
 
 from embedded_hil.adapters.real.serial import RealSerialAdapter
 from embedded_hil.adapters.real.relay import RealRelayAdapter
+from embedded_hil.adapters.real.camera import RealCameraAdapter
 from embedded_hil.config.factory import create_uart_adapter
 from embedded_hil.config.factory import create_relay_adapter
 from embedded_hil.config.factory import create_hardware_adapters
@@ -364,6 +365,15 @@ def test_hardware_factory_adapters_with_hil_session() -> None:
     }
 
     adapters = create_hardware_adapters(config)
+
+    uart = adapters["uart"]
+    relay = adapters["relay"]
+    camera = adapters["camera"]
+
+    assert isinstance(uart, RealSerialAdapter)
+    assert isinstance(relay, RealRelayAdapter)
+    assert isinstance(camera, RealCameraAdapter)
+
     events: list[str] = []
 
     def record(event: str):
@@ -381,9 +391,9 @@ def test_hardware_factory_adapters_with_hil_session() -> None:
         patch.object(adapters["camera"], "close", record("camera.close")),
     ):
         with HILSession(
-            uart=adapters["uart"],
-            relay=adapters["relay"],
-            camera=adapters["camera"],
+            uart=uart,
+            relay=relay,
+            camera=camera,
         ):
             assert events == [
                 "uart.open",

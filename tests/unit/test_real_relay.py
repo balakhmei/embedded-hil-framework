@@ -2,7 +2,7 @@
 import pytest
 import serial
 
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 from embedded_hil.adapters.real.relay import RealRelayAdapter
 
@@ -217,13 +217,15 @@ def test_context_manager_opens_serial_port() -> None:
     with patch(
         "embedded_hil.adapters.real.relay.serial.Serial"
     ) as mock_serial:
+        connection: MagicMock = mock_serial.return_value
+
         with RealRelayAdapter(port="/dev/test-relay") as relay:
             mock_serial.assert_called_once_with(
                 port="/dev/test-relay",
                 baudrate=9600,
                 timeout=1.0,
             )
-            assert relay._serial is mock_serial.return_value
+            assert relay._serial is connection
 
-        mock_serial.return_value.close.assert_called_once()
+        connection.close.assert_called_once()
         assert relay._serial is None

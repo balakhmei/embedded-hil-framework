@@ -39,7 +39,7 @@ def test_validate_bench_config_accepts_valid_baudrate() -> None:
         }
     }
 
-    assert validate_bench_config(config) is None
+    validate_bench_config(config)
 
 @pytest.mark.parametrize(
     "channels",
@@ -93,7 +93,7 @@ def test_validate_bench_config_rejects_missing_uart() -> None:
         validate_bench_config(config)
 
 def test_validate_bench_config_rejects_missing_hardware() -> None:
-    config = {}
+    config: dict[str, object] = {}
 
     with pytest.raises(
         ValueError,
@@ -362,7 +362,7 @@ def test_validate_bench_config_accepts_valid_camera() -> None:
         }
     }
 
-    assert validate_bench_config(config) is None
+    validate_bench_config(config)
 
 @pytest.mark.parametrize(
     "driver",
@@ -494,7 +494,7 @@ def test_validate_bench_config_accepts_valid_camera_autofocus(
         }
     }
 
-    assert validate_bench_config(config) is None
+    validate_bench_config(config)
 
 @pytest.mark.parametrize(
     "autofocus",
