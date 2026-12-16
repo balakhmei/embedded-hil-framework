@@ -23,8 +23,10 @@ hardware:
     width: 640
     height: 480
     autofocus: true
-  sonar_emulator:
+  distance_emulator:
     driver: pico_hcsr04
-    port: auto
+    port: /dev/ttyACM0
+    baudrate: 115200
+    timeout: 3.0
 reporting:
   evidence_dir: artifacts/evidence

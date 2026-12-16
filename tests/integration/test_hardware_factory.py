@@ -12,7 +12,7 @@ from embedded_hil.config.factory import create_uart_adapter
 from embedded_hil.config.factory import create_relay_adapter
 from embedded_hil.config.factory import create_hardware_adapters
 from embedded_hil.config.loader import load_yaml_config
-
+from embedded_hil.config.validation import validate_bench_config
 
 
 def test_create_uart_adapter_from_yaml() -> None:
@@ -87,6 +87,8 @@ def test_create_hardware_adapters_from_yaml() -> None:
     }
 
     adapters = create_hardware_adapters(hardware_config)
+
+    assert set(adapters) == {"uart", "relay"}
 
     assert isinstance(adapters["uart"], RealSerialAdapter)
     assert isinstance(adapters["relay"], RealRelayAdapter)
@@ -293,10 +295,15 @@ def test_create_hardware_adapters_with_camera() -> None:
 def test_create_hardware_adapters_from_yaml_auto_discovery() -> None:
     """Create all hardware adapters from YAML without opening devices."""
     from embedded_hil.adapters.real.camera import RealCameraAdapter
+    from embedded_hil.adapters.real.distance_emulator import (
+        RealDistanceEmulatorAdapter,
+    )
 
     config = load_yaml_config(
         Path("configs/bench.rpi5.example.yaml")
     )
+
+    validate_bench_config(config)
 
     def fake_discovery(
         vid: int,
@@ -320,7 +327,12 @@ def test_create_hardware_adapters_from_yaml_auto_discovery() -> None:
     ) as mock_discovery:
         adapters = create_hardware_adapters(config["hardware"])
 
-    assert set(adapters) == {"uart", "relay", "camera"}
+    assert set(adapters) == {
+        "uart",
+        "relay",
+        "camera",
+        "distance_emulator",
+    }
 
     assert isinstance(adapters["uart"], RealSerialAdapter)
     assert isinstance(adapters["relay"], RealRelayAdapter)
@@ -338,7 +350,21 @@ def test_create_hardware_adapters_from_yaml_auto_discovery() -> None:
     assert camera.autofocus is True
     assert camera._camera is None
 
+    distance_emulator = adapters["distance_emulator"]
+
+    assert isinstance(
+        distance_emulator,
+        RealDistanceEmulatorAdapter,
+    )
+
+    assert distance_emulator.is_running is False
+    assert distance_emulator._client.port == "/dev/ttyACM0"
+    assert distance_emulator._client.baudrate == 115200
+    assert distance_emulator._client.timeout == 3.0
+    assert distance_emulator._client._serial is None
+
     assert mock_discovery.call_count == 2
+
 
 def test_hardware_factory_adapters_with_hil_session() -> None:
     """Verify factory adapters work with HILSession lifecycle."""
@@ -410,3 +436,118 @@ def test_hardware_factory_adapters_with_hil_session() -> None:
         "relay.close",
         "uart.close",
     ]
+
+
+def test_distance_emulator_auto_discovery_from_yaml(
+    tmp_path: Path,
+) -> None:
+    """Create a distance emulator from YAML using USB discovery."""
+    from embedded_hil.adapters.real.distance_emulator import (
+        RealDistanceEmulatorAdapter,
+    )
+
+    config_path = tmp_path / "bench.yaml"
+
+    config_path.write_text(
+        """
+hardware:
+  uart:
+    driver: pyserial
+    port: /dev/test-uart
+    baudrate: 115200
+  relay:
+    driver: usb_relay
+    port: /dev/test-relay
+    channels: 4
+  distance_emulator:
+    driver: pico_hcsr04
+    port: auto
+    vid: 0x2E8A
+    pid: 0x0005
+    serial_number: PICO-TEST-001
+    baudrate: 230400
+    timeout: 1.5
+""",
+        encoding="utf-8",
+    )
+
+    config = load_yaml_config(config_path)
+
+    validate_bench_config(config)
+
+    with patch(
+        "embedded_hil.config.factory.serial_discovery.find_serial_port",
+        return_value="/dev/ttyACM-discovered",
+    ) as mock_discovery:
+        adapters = create_hardware_adapters(config["hardware"])
+
+    mock_discovery.assert_called_once_with(
+        vid=0x2E8A,
+        pid=0x0005,
+        serial_number="PICO-TEST-001",
+    )
+
+    assert set(adapters) == {
+        "uart",
+        "relay",
+        "distance_emulator",
+    }
+
+    emulator = adapters["distance_emulator"]
+
+    assert isinstance(emulator, RealDistanceEmulatorAdapter)
+    assert emulator._client.port == "/dev/ttyACM-discovered"
+    assert emulator._client.baudrate == 230400
+    assert emulator._client.timeout == 1.5
+    assert emulator._client._serial is None
+    assert emulator.is_running is False
+
+
+def test_invalid_distance_emulator_yaml_rejected_before_factory(
+    tmp_path: Path,
+) -> None:
+    """Reject invalid emulator configuration before hardware creation."""
+    config_path = tmp_path / "bench.yaml"
+
+    config_path.write_text(
+        """
+hardware:
+  uart:
+    driver: pyserial
+    port: auto
+    baudrate: 115200
+    vid: 0x0403
+    pid: 0x6001
+  relay:
+    driver: usb_relay
+    port: /dev/test-relay
+    channels: 4
+  distance_emulator:
+    driver: pico_hcsr04
+    port: auto
+    vid: 0x2E8A
+    pid: 0x0005
+    timeout: -1.0
+""",
+        encoding="utf-8",
+    )
+
+    config = load_yaml_config(config_path)
+
+    with (
+        patch(
+            "embedded_hil.config.factory.serial_discovery.find_serial_port"
+        ) as mock_discovery,
+        patch(
+            "embedded_hil.config.factory.PicoUsbClient"
+        ) as mock_client,
+    ):
+        with pytest.raises(
+            ValueError,
+            match="Invalid distance emulator timeout",
+        ):
+            validate_bench_config(config)
+            create_hardware_adapters(config["hardware"])
+
+    mock_discovery.assert_not_called()
+    mock_client.assert_not_called()

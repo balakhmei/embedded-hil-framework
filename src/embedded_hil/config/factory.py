@@ -1,9 +1,11 @@
-
 from typing import Any
 
 from embedded_hil.adapters.real.serial import RealSerialAdapter
 from embedded_hil.adapters.real.relay import RealRelayAdapter
 from embedded_hil.adapters.real.camera import RealCameraAdapter
+from embedded_hil.adapters.real.distance_emulator import RealDistanceEmulatorAdapter
+from embedded_hil.adapters.real.pico_usb_client import PicoUsbClient
+from embedded_hil.config.validation import validate_distance_emulator_config
 from embedded_hil.discovery import serial as serial_discovery
 
 
@@ -163,16 +165,51 @@ def create_camera_adapter(
     )
 
 
+def create_distance_emulator_adapter(
+    config: dict[str, Any],
+) -> RealDistanceEmulatorAdapter:
+    """Create a distance emulator adapter without opening the device."""
+    validate_distance_emulator_config(config)
+
+    port = config["port"]
+
+    if port == "auto":
+        port = serial_discovery.find_serial_port(
+            vid=config["vid"],
+            pid=config["pid"],
+            serial_number=config.get("serial_number"),
+        )
+
+        if port is None:
+            raise ValueError(
+                "Distance emulator device not found for configured VID/PID"
+            )
+
+    client = PicoUsbClient(
+        port=port,
+        baudrate=config.get("baudrate", 115200),
+        timeout=config.get("timeout", 3.0),
+    )
+
+    return RealDistanceEmulatorAdapter(client=client)
+
+
 def create_hardware_adapters(
     config: dict[str, Any],
 ) -> dict[
     str,
-    RealSerialAdapter | RealRelayAdapter | RealCameraAdapter,
+    RealSerialAdapter
+    | RealRelayAdapter
+    | RealCameraAdapter
+    | RealDistanceEmulatorAdapter,
 ]:
     """Create hardware adapters without opening connections."""
     adapters: dict[
         str,
-        RealSerialAdapter | RealRelayAdapter | RealCameraAdapter,
+        RealSerialAdapter
+        | RealRelayAdapter
+        | RealCameraAdapter
+        | RealDistanceEmulatorAdapter,
     ] = {
         "uart": create_uart_adapter(config["uart"]),
         "relay": create_relay_adapter(config["relay"]),
@@ -180,5 +217,10 @@ def create_hardware_adapters(
 
     if "camera" in config:
         adapters["camera"] = create_camera_adapter(config["camera"])
+
+    if "distance_emulator" in config:
+        adapters["distance_emulator"] = create_distance_emulator_adapter(
+            config["distance_emulator"]
+        )
 
     return adapters
