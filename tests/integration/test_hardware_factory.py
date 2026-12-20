@@ -1,4 +1,3 @@
-
 import pytest
 
 from pathlib import Path
@@ -8,11 +7,15 @@ from unittest.mock import patch
 from embedded_hil.adapters.real.serial import RealSerialAdapter
 from embedded_hil.adapters.real.relay import RealRelayAdapter
 from embedded_hil.adapters.real.camera import RealCameraAdapter
+from embedded_hil.adapters.real.distance_emulator import (
+    RealDistanceEmulatorAdapter,
+)
 from embedded_hil.config.factory import create_uart_adapter
 from embedded_hil.config.factory import create_relay_adapter
 from embedded_hil.config.factory import create_hardware_adapters
 from embedded_hil.config.loader import load_yaml_config
 from embedded_hil.config.validation import validate_bench_config
+from embedded_hil.core.hil_session import HILSession
 
 
 def test_create_uart_adapter_from_yaml() -> None:
@@ -551,3 +554,261 @@ hardware:
 
     mock_discovery.assert_not_called()
     mock_client.assert_not_called()
+
+
+def test_hardware_factory_adapters_with_distance_emulator_session() -> None:
+    """Verify factory-created adapters integrate with HILSession."""
+    config = {
+        "uart": {
+            "driver": "pyserial",
+            "port": "/dev/test-uart",
+            "baudrate": 115200,
+        },
+        "relay": {
+            "driver": "usb_relay",
+            "port": "/dev/test-relay",
+            "channels": 4,
+        },
+        "camera": {
+            "driver": "picamera2",
+            "width": 640,
+            "height": 480,
+        },
+        "distance_emulator": {
+            "driver": "pico_hcsr04",
+            "port": "/dev/test-emulator",
+            "baudrate": 115200,
+            "timeout": 3.0,
+        },
+    }
+
+    adapters = create_hardware_adapters(config)
+
+    assert set(adapters) == {
+        "uart",
+        "relay",
+        "camera",
+        "distance_emulator",
+    }
+
+    uart = adapters["uart"]
+    relay = adapters["relay"]
+    camera = adapters["camera"]
+    emulator = adapters["distance_emulator"]
+
+    assert isinstance(uart, RealSerialAdapter)
+    assert isinstance(relay, RealRelayAdapter)
+    assert isinstance(camera, RealCameraAdapter)
+    assert isinstance(emulator, RealDistanceEmulatorAdapter)
+
+    events: list[str] = []
+
+    def record(event: str):
+        def callback() -> None:
+            events.append(event)
+
+        return callback
+
+    with (
+        patch.object(uart, "open", record("uart.open")),
+        patch.object(uart, "close", record("uart.close")),
+        patch.object(emulator, "start", record("emulator.start")),
+        patch.object(emulator, "stop", record("emulator.stop")),
+        patch.object(relay, "open", record("relay.open")),
+        patch.object(relay, "all_off", record("relay.all_off")),
+        patch.object(relay, "close", record("relay.close")),
+        patch.object(camera, "open", record("camera.open")),
+        patch.object(camera, "close", record("camera.close")),
+    ):
+        assert events == []
+
+        with HILSession(
+            uart=uart,
+            relay=relay,
+            camera=camera,
+            distance_emulator=emulator,
+        ) as session:
+            assert session.uart is uart
+            assert session.relay is relay
+            assert session.camera is camera
+            assert session.distance_emulator is emulator
+
+            assert events == [
+                "uart.open",
+                "emulator.start",
+                "relay.open",
+                "camera.open",
+            ]
+
+        assert events == [
+            "uart.open",
+            "emulator.start",
+            "relay.open",
+            "camera.open",
+            "camera.close",
+            "relay.all_off",
+            "relay.close",
+            "emulator.stop",
+            "uart.close",
+        ]
+
+
+def test_configuration_driven_hil_session_with_distance_emulator(
+    tmp_path: Path,
+) -> None:
+    """Verify YAML-driven HILSession and real emulator lifecycle."""
+    config_path = tmp_path / "bench.yaml"
+
+    config_path.write_text(
+        """
+hardware:
+  uart:
+    driver: pyserial
+    port: /dev/test-uart
+    baudrate: 115200
+  relay:
+    driver: usb_relay
+    port: /dev/test-relay
+    channels: 4
+  camera:
+    driver: picamera2
+    width: 640
+    height: 480
+  distance_emulator:
+    driver: pico_hcsr04
+    port: auto
+    vid: 0x2E8A
+    pid: 0x0005
+    serial_number: PICO-TEST-001
+    baudrate: 230400
+    timeout: 1.5
+""",
+        encoding="utf-8",
+    )
+
+    # Load and validate the bench configuration.
+    config = load_yaml_config(config_path)
+    validate_bench_config(config)
+
+    # Resolve the emulator port and create hardware adapters.
+    with patch(
+        "embedded_hil.config.factory.serial_discovery.find_serial_port",
+        return_value="/dev/ttyACM-discovered",
+    ) as discovery:
+        adapters = create_hardware_adapters(config["hardware"])
+
+    discovery.assert_called_once_with(
+        vid=0x2E8A,
+        pid=0x0005,
+        serial_number="PICO-TEST-001",
+    )
+
+    assert set(adapters) == {
+        "uart",
+        "relay",
+        "camera",
+        "distance_emulator",
+    }
+
+    uart = adapters["uart"]
+    relay = adapters["relay"]
+    camera = adapters["camera"]
+    emulator = adapters["distance_emulator"]
+
+    assert isinstance(uart, RealSerialAdapter)
+    assert isinstance(relay, RealRelayAdapter)
+    assert isinstance(camera, RealCameraAdapter)
+    assert isinstance(emulator, RealDistanceEmulatorAdapter)
+
+    client = emulator._client
+
+    assert client.port == "/dev/ttyACM-discovered"
+    assert client.baudrate == 230400
+    assert client.timeout == 1.5
+    assert emulator.is_running is False
+
+    events: list[str] = []
+
+    def record(event: str):
+        def callback() -> None:
+            events.append(event)
+
+        return callback
+
+    def get_version() -> tuple[str, int]:
+        events.append("pico.get_version")
+        return ("1.0.0", 1)
+
+    def set_distance(distance_mm: int) -> None:
+        events.append(f"pico.set_distance:{distance_mm}")
+
+    # Mock hardware boundaries, preserving emulator logic.
+    with (
+        patch.object(uart, "open", record("uart.open")),
+        patch.object(uart, "close", record("uart.close")),
+        patch.object(relay, "open", record("relay.open")),
+        patch.object(relay, "all_off", record("relay.all_off")),
+        patch.object(relay, "close", record("relay.close")),
+        patch.object(camera, "open", record("camera.open")),
+        patch.object(camera, "close", record("camera.close")),
+        patch.object(client, "connect", record("pico.connect")),
+        patch.object(client, "close", record("pico.close")),
+        patch.object(client, "get_version", get_version),
+        patch.object(client, "set_no_echo", record("pico.set_no_echo")),
+        patch.object(client, "set_distance", set_distance),
+    ):
+        with HILSession(
+            uart=uart,
+            relay=relay,
+            camera=camera,
+            distance_emulator=emulator,
+        ) as session:
+            assert session.distance_emulator is emulator
+            assert emulator.is_running is True
+
+            assert events == [
+                "uart.open",
+                "pico.connect",
+                "pico.get_version",
+                "pico.set_no_echo",
+                "relay.open",
+                "camera.open",
+            ]
+
+            # Exercise the real distance emulator adapter.
+            session.distance_emulator.set_distance(1000)
+            session.distance_emulator.reset()
+
+            assert emulator.is_running is True
+
+            session.distance_emulator.set_distance(2000)
+
+            assert events[-3:] == [
+                "pico.set_distance:1000",
+                "pico.set_no_echo",
+                "pico.set_distance:2000",
+            ]
+
+        # Verify complete initialization, operation and cleanup.
+        assert events == [
+            "uart.open",
+            "pico.connect",
+            "pico.get_version",
+            "pico.set_no_echo",
+            "relay.open",
+            "camera.open",
+            "pico.set_distance:1000",
+            "pico.set_no_echo",
+            "pico.set_distance:2000",
+            "camera.close",
+            "relay.all_off",
+            "relay.close",
+            "pico.set_no_echo",
+            "pico.close",
+            "uart.close",
+        ]
+
+        assert emulator.is_running is False
+
+        with pytest.raises(RuntimeError, match="Emulator is not running"):
+            emulator.set_distance(1000)
